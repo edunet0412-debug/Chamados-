@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Manutenção & Dashboard — HSL</title>
+    <style>
+        :root {
+            --primary: #008080;
+            --primary-hover: #006666;
+            --dark: #2d3748;
+            --light-bg: #f7fafc;
+            --border: #cbd5e0;
+            --success: #38a169;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: #edf2f7;
+            color: var(--dark);
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; }
+        
+        header {
+            background: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+            border-left: 5px solid var(--primary);
+        }
+
+        h2, h3, h4 { margin-top: 0; color: #1a202c; }
+
+        /* Dashboard de Relatórios */
+        .kpi-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+        .kpi-card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            border-bottom: 4px solid var(--border);
+        }
+        .kpi-card.total { border-bottom-color: var(--primary); }
+        .kpi-card.concluidas { border-bottom-color: var(--success); }
+        .kpi-card.tempo { border-bottom-color: #dd6b20; }
+
+        .kpi-value { font-size: 1.8rem; font-weight: bold; margin-top: 5px; }
+        .kpi-label { font-size: 0.85rem; color: #718096; text-transform: uppercase; }
+
+        /* Layout Grid Principal */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 25px;
+        }
+        @media (min-width: 1024px) {
+            .main-grid { grid-template-columns: 14fr 22fr; }
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+            margin-bottom: 20px;
+        }
+
+        /* Formulários e Filtros */
+        .form-group { margin-bottom: 12px; }
+        label { display: block; margin-bottom: 4px; font-weight: 600; font-size: 0.85rem; }
+        input, select, textarea {
+            width: 100%; padding: 8px 10px; border: 1px solid var(--border);
+            border-radius: 4px; box-sizing: border-box; font-size: 0.95rem;
+        }
+        textarea { height: 60px; resize: vertical; }
+        
+        button {
+            background-color: var(--primary); color: white; padding: 10px 15px;
+            border: none; border-radius: 4px; font-weight: bold; cursor: pointer;
+        }
+        button:hover { background-color: var(--primary-hover); }
+        .btn-success { background-color: var(--success); }
+        .btn-success:hover { background-color: #2f855a; }
+        .btn-secondary { background-color: #718096; }
+        .btn-secondary:hover { background-color: #4a5568; }
+
+        /* Tabelas */
+        .table-wrapper { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.85rem; }
+        th { background-color: #f7fafc; color: #4a5568; }
+
+        .badge { padding: 3px 6px; border-radius: 4px; font-size: 0.75rem; font-weight: bold; }
+        .p-alta { background: #fed7d7; color: #9b2c2c; }
+        .p-media { background: #feebc8; color: #9c4221; }
+        .p-baixa { background: #e6fffa; color: #234e52; }
+
+        .st-aberto { background: #e2e8f0; color: #4a5568; }
+        .st-andamento { background: #ebf8ff; color: #2b6cb0; }
+        .st-concluido { background: #c6f6d5; color: #22543d; }
+
+        /* Modal de Baixa de OS */
+        .modal {
+            display: none; position: fixed; top:0; left:0; width:100%; height:100%;
+            background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000;
+        }
+        .modal-content { background: white; padding: 25px; border-radius: 8px; width: 90%; max-width: 500px; }
+
+        /* Gráfico de Barras Manual Simples para Distribuição por Setor */
+        .chart-bar { display: flex; align-items: center; margin-bottom: 8px; }
+        .chart-label { width: 120px; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .chart-track { flex-grow: 1; background: #e2e8f0; height: 15px; border-radius: 10px; overflow: hidden; margin: 0 10px; }
+        .chart-fill { background: var(--primary); height: 100%; width: 0%; transition: width 0.5s; }
+        .chart-qty { width: 30px; font-size: 0.8rem; font-weight: bold; text-align: right; }
+
+        /* Ocultar elementos normais na impressão */
+        @media print {
+            body * { visibility: hidden; }
+            #secaoImpressao, #secaoImpressao * { visibility: visible; }
+            #secaoImpressao { display: block !important; position: absolute; left: 0; top: 0; width: 100%; }
+            .os-box { border: 1px solid #000; padding: 10px; margin-bottom: 10px; }
+        }
+        #secaoImpressao { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h2>🏥 Hospital São Lucas - Painel de Controle de Manutenção</h2>
+        <small id="txt-competencia">Mês de Competência Atual: Junho/2026</small>
+    </header>
+
+    <div class="kpi-container">
+        <div class="kpi-card total">
+            <div class="kpi-label">OS Abertas no Mês</div>
+            <div class="kpi-value" id="kpi-total">0</div>
+        </div>
+        <div class="kpi-card concluidas">
+            <div class="kpi-label">OS Concluídas</div>
+            <div class="kpi-value" id="kpi-concluidas">0</div>
+        </div>
+        <div class="kpi-card" style="border-bottom-color: #ecc94b;">
+            <div class="kpi-label">Taxa de Resolução</div>
+            <div class="kpi-value" id="kpi-taxa">0%</div>
+        </div>
+        <div class="kpi-card tempo">
+            <div class="kpi-label">Tempo Médio de Reparo (MTTR)</div>
+            <div class="kpi-value" id="kpi-tempo">0h</div>
+        </div>
+    </div>
+
+    <div class="main-grid">
+        <div>
+            <div class="card">
+                <h3>1. Solicitação de Serviço</h3>
+                <form id="formChamado">
+                    <div class="form-group">
+                        <label for="categoria">Categoria do Serviço</label>
+                        <select id="categoria" required>
+                            <option value="Climatização > Ar-Condicionado">Climatização > Ar-Condicionado</option>
+                            <option value="Estrutural > Reparos e Pintura">Estrutural > Reparos e Pintura</option>
+                            <option value="Elétrica > Iluminação/Tomadas">Elétrica > Iluminação/Tomadas</option>
+                            <option value="Hidráulica > Vazamentos/Pias">Hidráulica > Vazamentos/Pias</option>
+                        </select>
+                    </div>
+                    <div class="grid-2" style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                        <div class="form-group">
+                            <label for="setor">Setor</label>
+                            <select id="setor" onchange="atualizarSubsetores()" required>
+                                <option value="">Selecione...</option>
+                                <option value="Administrativo">Administrativo</option>
+                                <option value="Centro Cirúrgico">Centro Cirúrgico</option>
+                                <option value="Consultórios">Consultórios</option>
+                                <option value="Posto 1">Posto 1</option>
+                                <option value="Urgência">Urgência</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="subsetor">Ambiente</label>
+                            <select id="subsetor" required>
+                                <option value="">Aguardando setor...</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="prioridade">Prioridade Inicial</label>
+                        <select id="prioridade" required>
+                            <option value="Baixa">Baixa</option>
+                            <option value="Média">Média</option>
+                            <option value="Alta">Alta</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="descricao">Descrição do Defeito</label>
+                        <textarea id="descricao" required placeholder="Ex: Goteira sobre a mesa de exames..."></textarea>
+                    </div>
+                    <button type="submit" style="width: 100%;">Registrar e Emitir OS</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <h3>📊 Distribuição Mensal por Setor</h3>
+                <div id="container-grafico">
+                    </div>
+            </div>
+        </div>
+
+        <div>
+            <div class="card">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; margin-bottom:15px;">
+                    <h3>2. Painel Admin / Gestão de Ordens de Serviço</h3>
+                    <div>
+                        <select id="filtroStatus" onchange="renderizarTabela()" style="width:auto; padding:4px;">
+                            <option value="Todos">Todos Status</option>
+                            <option value="Aberto">Abertos</option>
+                            <option value="Em Andamento">Em Andamento</option>
+                            <option value="Concluído">Concluídos</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>OS</th>
+                                <th>Abertura</th>
+                                <th>Local / Categoria</th>
+                                <th>Prioridade</th>
+                                <th>Status</th>
+                                <th>Ações Administrativas</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabelaChamados"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal" id="modalBaixa">
+    <div class="modal-content">
+        <h3>Encerrar Ordem de Serviço</h3>
+        <p>Defina o término para o cálculo do tempo de execução técnico.</p>
+        <form id="formBaixa" onsubmit="salvarBaixaOS(event)">
+            <input type="hidden" id="baixa-id">
+            <div class="form-group">
+                <label>Data/Hora do Encerramento</label>
+                <input type="datetime-local" id="baixa-data-fim" required>
+            </div>
+            <div class="form-group">
+                <label>Parecer Técnico Final / Peças Utilizadas</label>
+                <textarea id="baixa-parecer" required placeholder="Descreva o que foi feito para solucionar o problema..."></textarea>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:15px;">
+                <button type="button" class="btn-secondary" onclick="fecharModal()">Cancelar</button>
+                <button type="submit" class="btn-success">Finalizar OS</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="secaoImpressao">
+    <center>
+        <h2>HOSPITAL SÃO LUCAS - OS MANUTENÇÃO</h2>
+        <hr>
+    </center>
+    <div class="os-box"><strong>Número da OS:</strong> <span id="p-os"></span></div>
+    <div class="os-box"><strong>Local:</strong> <span id="p-local"></span></div>
+    <div class="os-box"><strong>Categoria:</strong> <span id="p-cat"></span></div>
+    <div class="os-box"><strong>Data de Abertura:</strong> <span id="p-abertura"></span></div>
+    <div class="os-box"><strong>Descrição do Defeito:</strong> <p id="p-desc"></p></div>
+    <div class="os-box" style="min-height:100px;"><strong>Resolução / Notas Técnicas:</strong> <p id="p-solucao"></p></div>
+    <br><br>
+    <table width="100%">
+        <tr>
+            <td align="center">_______________________________<br>Assinatura Técnico</td>
+            <td align="center">_______________________________<br>Assinatura Responsável</td>
+        </tr>
+    </table>
+</div>
+
+<script>
+    const mapaSubsetores = {
+        "Administrativo": ["Diretoria", "RH", "Faturamento", "Almoxarifado"],
+        "Centro Cirúrgico": ["Sala 01", "Sala 02", "CME Expurgos"],
+        "Consultórios": ["Recepção GERAL", "Consultório 01", "Consultório 02"],
+        "Posto 1": ["Quarto 101", "Quarto 102", "Posto de Enfermagem"],
+        "Urgência": ["Triagem", "Sala Vermelha", "Sala de Medicação"]
+    };
+
+    // Base de dados simulada contendo campos temporais cruciais para cálculo de metas/indicadores
+    let chamados = JSON.parse(localStorage.getItem('admin_chamados_hsl')) || [
+        { id: 4012, dataAbertura: "2026-06-02T08:00", categoria: "Climatização > Ar-Condicionado", setor: "Posto 1", subsetor: "Quarto 101", prioridade: "Alta", descricao: "Equipamento pingando muita água em cima do leito.", status: "Aberto", dataFim: null, parecer: "" },
+        { id: 4015, dataAbertura: "2026-06-03T10:30", categoria: "Elétrica > Iluminação/Tomadas", setor: "Centro Cirúrgico", subsetor: "Sala 01", prioridade: "Alta", descricao: "Lâmpada do foco cirúrgico queimada.", status: "Concluído", dataFim: "2026-06-03T12:00", parecer: "Efetuada a troca da lâmpada halógena por nova unidade do estoque." }
+    ];
+
+    function atualizarSubsetores() {
+        const setor = document.getElementById('setor').value;
+        const sub = document.getElementById('subsetor');
+        sub.innerHTML = '<option value="">Selecione...</option>';
+        if(setor && mapaSubsetores[setor]) {
+            mapaSubsetores[setor].forEach(item => {
+                sub.innerHTML += `<option value="${item}">${item}</option>`;
+            });
+        }
+    }
+
+    function formatarDataBR(dataString) {
+        if(!dataString) return '--';
+        const d = new Date(dataString);
+        return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'});
+    }
+
+    // Processamento matemático do relatório e renderização dos dados na listagem
+    function renderizarTabela() {
+        const tbody = document.getElementById('tabelaChamados');
+        const filtro = document.getElementById('filtroStatus').value;
+        tbody.innerHTML = '';
+
+        chamados.forEach(c => {
+            if(filtro !== 'Todos' && c.status !== filtro) return;
+
+            const classePrio = c.prioridade === 'Alta' ? 'p-alta' : c.prioridade === 'Média' ? 'p-media' : 'p-baixa';
+            const classeStatus = c.status === 'Aberto' ? 'st-aberto' : c.status === 'Em Andamento' ? 'st-andamento' : 'st-concluido';
+            
+            // Exibir tempo de execução se já estiver concluído
+            let tempoLinha = '';
+            if (c.status === 'Concluído' && c.dataFim) {
+                const horas = calcularHoras(c.dataAbertura, c.dataFim);
+                tempoLinha = `<br><small style="color:#38a169">⚡ Concluído em ${horas}h</small>`;
+            }
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><strong>#${c.id}</strong></td>
+                <td><small>${formatarDataBR(c.dataAbertura)}</small></td>
+                <td><strong>${c.setor}</strong> - ${c.subsetor}<br><small style="color:#718096">${c.categoria}</small></td>
+                <td><span class="badge ${classePrio}">${c.prioridade}</span></td>
+                <td>
+                    <span class="badge ${classeStatus}">${c.status}</span>
+                    ${tempoLinha}
+                </td>
+                <td>
+                    ${c.status !== 'Concluído' ? `<button onclick="abrirModalBaixa(${c.id})" class="btn-success" style="padding:4px 8px; font-size:0.75rem;">Dar Baixa</button>` : ''}
+                    ${c.status === 'Aberto' ? `<button onclick="mudarStatus(${c.id}, 'Em Andamento')" class="btn-secondary" style="padding:4px 8px; font-size:0.75rem;">Atender</button>` : ''}
+                    <button onclick="imprimirFicha(${c.id})" style="padding:4px 8px; font-size:0.75rem; background:#4a5568;">🖨️</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        localStorage.setItem('admin_chamados_hsl', JSON.stringify(chamados));
+        calcularRelatorios();
+    }
+
+    function mudarStatus(id, status) {
+        chamados = chamados.map(c => c.id === id ? {...c, status: status} : c);
+        renderizarTabela();
+    }
+
+    // Lógica para controle do Modal Administrativo
+    function abrirModalBaixa(id) {
+        document.getElementById('baixa-id').value = id;
+        
+        // Sugere automaticamente o momento atual do sistema (Horário de Brasília) no fechamento
+        const agora = new Date();
+        agora.setMinutes(agora.getMinutes() - agora.getTimezoneOffset());
+        document.getElementById('baixa-data-fim').value = agora.toISOString().slice(0,16);
+        
+        document.getElementById('modalBaixa').style.display = 'flex';
+    }
+
+    function fecharModal() {
+        document.getElementById('modalBaixa').style.display = 'none';
+        document.getElementById('formBaixa').reset();
+    }
+
+    function salvarBaixaOS(e) {
+        e.preventDefault();
+        const id = parseInt(document.getElementById('baixa-id').value);
+        const dataFim = document.getElementById('baixa-data-fim').value;
+        const parecer = document.getElementById('baixa-parecer').value;
+
+        const chamadoOriginal = chamados.find(c => c.id === id);
+        
+        // Validação cronológica de segurança
+        if(new Date(dataFim) < new Date(chamadoOriginal.dataAbertura)) {
+            alert("Atenção Admin: A data de encerramento não pode ser anterior à abertura da OS!");
+            return;
+        }
+
+        chamados = chamados.map(c => c.id === id ? {...c, status: 'Concluído', dataFim: dataFim, parecer: parecer} : c);
+        fecharModal();
+        renderizarTabela();
+    }
+
+    // Motores de Cálculos e Estatísticas do Relatório Mensal
+    function calcularHoras(inicio, fim) {
+        const diffMs = new Date(fim) - new Date(inicio);
+        return (diffMs / (1000 * 60 * 60)).toFixed(1); // Retorna o valor em horas com 1 casa decimal
+    }
+
+    function calcularRelatorios() {
+        const total = chamados.length;
+        const concluidas = chamados.filter(c => c.status === 'Concluído').length;
+        const taxa = total > 0 ? Math.round((concluidas / total) * 100) : 0;
+
+        // Cálculo do MTTR (Mean Time To Repair) das OS finalizadas
+        let somaHoras = 0;
+        let contagemConcluidasComTempo = 0;
+
+        chamados.forEach(c => {
+            if(c.status === 'Concluído' && c.dataFim) {
+                somaHoras += parseFloat(calcularHoras(c.dataAbertura, c.dataFim));
+                contagemConcluidasComTempo++;
+            }
+        });
+
+        const media = contagemConcluidasComTempo > 0 ? (somaHoras / contagemConcluidasComTempo).toFixed(1) : 0;
+
+        // Atualização dos componentes de texto dos KPIs
+        document.getElementById('kpi-total').textContent = total;
+        document.getElementById('kpi-concluidas').textContent = concluidas;
+        document.getElementById('kpi-taxa').textContent = taxa + '%';
+        document.getElementById('kpi-tempo').textContent = media + 'h';
+
+        // Renderização do gráfico de volumetria por setor
+        renderizarGraficoSetores(total);
+    }
+
+    function renderizarGraficoSetores(totalGeral) {
+        const container = document.getElementById('container-grafico');
+        container.innerHTML = '';
+
+        // Agrupamento dos totais mapeados
+        const contagemSetores = {};
+        Object.keys(mapaSubsetores).forEach(s => contagemSetores[s] = 0);
+        
+        chamados.forEach(c => {
+            if(contagemSetores[c.setor] !== undefined) contagemSetores[c.setor]++;
+        });
+
+        // Construção visual das barras do dashboard administrativo
+        Object.keys(contagemSetores).forEach(setor => {
+            const qtd = contagemSetores[setor];
+            const pct = totalGeral > 0 ? (qtd / totalGeral) * 100 : 0;
+
+            container.innerHTML += `
+                <div class="chart-bar">
+                    <div class="chart-label">${setor}</div>
+                    <div class="chart-track">
+                        <div class="chart-fill" style="width: ${pct}%"></div>
+                    </div>
+                    <div class="chart-qty">${qtd}</div>
+                </div>
+            `;
+        });
+    }
+
+    // Cadastro de Chamado Operacional externo
+    document.getElementById('formChamado').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const dataAberturaLocal = new Date();
+        dataAberturaLocal.setMinutes(dataAberturaLocal.getMinutes() - dataAberturaLocal.getTimezoneOffset());
+
+        const novo = {
+            id: Math.floor(4000 + Math.random() * 5999),
+            dataAbertura: dataAberturaLocal.toISOString().slice(0,16),
+            categoria: document.getElementById('categoria').value,
+            setor: document.getElementById('setor').value,
+            subsetor: document.getElementById('subsetor').value,
+            prioridade: document.getElementById('prioridade').value,
+            descricao: document.getElementById('descricao').value,
+            status: "Aberto",
+            dataFim: null,
+            parecer: ""
+        };
+
+        chamados.unshift(novo); // Insere no topo da listagem administrativa
+        renderizarTabela();
+        this.reset();
+        document.getElementById('subsetor').innerHTML = '<option value="">Aguardando setor...</option>';
+    });
+
+    // Função para impressão limpa da Ordem de Serviço física
+    function imprimirFicha(id) {
+        const c = chamados.find(item => item.id === id);
+        if(!c) return;
+
+        document.getElementById('p-os').textContent = '#' + c.id;
+        document.getElementById('p-local').textContent = `${c.setor} (${c.subsetor})`;
+        document.getElementById('p-cat').textContent = c.categoria;
+        document.getElementById('p-abertura').textContent = formatarDataBR(c.dataAbertura);
+        document.getElementById('p-desc').textContent = c.descricao;
+        document.getElementById('p-solucao').textContent = c.status === 'Concluído' ? `Finalizado em ${formatarDataBR(c.dataFim)}. Parecer: ${c.parecer}` : "Ordem pendente em campo.";
+
+        window.print();
+    }
+
+    // Inicialização da aplicação
+    renderizarTabela();
+</script>
+</body>
+</html>
